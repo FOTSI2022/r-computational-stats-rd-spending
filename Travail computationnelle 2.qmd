@@ -1,0 +1,821 @@
+---
+title: "Devoir de Statistique computationnelle"
+format: pdf
+editor: visual
+editor_options: 
+  chunk_output_type: console
+author: "Elvis Romarick Fotsi"
+---
+
+```{r, warning=FALSE, message=FALSE, echo=FALSE}
+setwd('C:\\Perso\\GIT_DOSSIER_2\\ELVIS\\ETUDES CANADA\\Laval AD\\Hiver 2024\\Statistique computationnelle\\TP\\Final')
+
+#read data online
+library(readr)
+fed<- read_csv("fed_r_d_spending.csv")
+```
+
+## Question 1. Un chercheur souhaite construire un modèle de régression utilisant le "GDP" pour prédire “the Research and Development Dollars of National Science Foundation”?
+
+Vous avez deux options pour fournir les résultats de l'analyse à ce chercheur:
+
+```         
+Option 1 : choisir deux méthodes mentionnées dans ce cours.
+Option 2 : choisissez une méthode mentionnée dans ce cours et choisissez-en une autre qui, 
+          selon vous, peut offrir de meilleures performances.
+```
+
+Décrivez les raisons derrière vos choix, les modèles utilisés, les hypothèses du modèle, et l'interprétation des résultats prévus, y compris les interprétations des paramètres de régression et de leurs erreurs types, ainsi que toute autre information pertinente.
+
+### Réponse à la question
+
+Avant de présenter les réponses aux questions proprement dites plus bas, nous avons jugé utile d'explorer la base de données afin de mieux comprendre comment les données sont structurées.
+
+#### Description de la base de données
+
+La base de données est constituée de 6 variables à savoir:
+
+-   department : sigle de l'agence/department. Elle a 14 modalités à savoir, (DOD - Deparment of Defense), NASA (National Aeronautics and Space Administration), NASA (National Aeronautics and Space Administration), DOE (Department of Energy), HHS (Department of Health and Human Services), NIH (National Institute of Health), ***NSF(National Science Foundation)***, USDA (US Department of Agriculture), Interior (Department of Interior), DOT (Deparment of Transportation), (EPA - Environmental Protection Agency), DOC (Department of Corrections), DHS (Department of Homeland Security), VA (Department of Veterands Affairs), Other (other research and development spending).
+
+-   year : année fiscale, de 1976 à 2017;
+
+-   rd_budget: Budget de Recherche et Development ajusté de l'inflation (en dollars);
+
+-   total_outlays: Dépenses du Gouvernement fédéral totales ajustées de l'inflation (en dollars);
+
+-   discretionary_outlays: Dépenses discrétionnaires totales du gouvernement fédéral corrigées de l'inflation (constante)en dollars);
+
+-   gdp double: Produit intérieur brut total des États-Unis en dollars constants corrigés de l'inflation (en dollars)
+
+#### Apercu de la base de données
+
+```{r, echo=FALSE}
+print(fed)
+```
+
+#### Identification des variables cible et explicative
+
+D'après l'objectif de recherche du chercheur, la variable cible est *rd_budget* pour le département National Science Foundation (NSF) et la variable explicative est *gdp*. En nous reférant à notre cours de statistique computationnelle, deux méthodes peuvent permettre de répondre à cette question : la regression linéaire boostrap et la regression linéaire locale de dégré 1.
+
+#### Méthode 2: Regréssion linéaire boostrap
+
+-   ***Raisons*** Nous avons au préalable produit le grapique d'évolution du budget de recherche et développement du NSF (rd_budget_NSF) en fonction du gdp. Pour ce faire, nous avons filtré la base de données sur la variable *department* égale à NSF. La base de données obtenue est constituée de 42 observations sur la période indiquée.
+
+```{r,warning=FALSE, message=FALSE, echo=FALSE}
+#Transformation sur la base de données
+fed_NSF <- subset(fed, subset = fed$department == 'NSF')
+print(fed_NSF)
+```
+
+Le graphique de l'évolution du rd_budget_NSF en fonction du gdp montre bien qu'il existe une relation linéaire entre ces deux agrégats.
+
+```{r,warning=FALSE, message=FALSE, echo=FALSE}
+#Relation entre rd_budget_NSF et gsd sur un graphique
+Y <- fed_NSF$rd_budget
+X <- fed_NSF$gdp
+
+plot(X, Y, main="Dépenses en R&D par rapport au PIB", xlab="PIB", 
+     ylab="Dépenses en R&D (NSF)", cex.main = 0.8)
+
+# Tracer la droite de régression sur le graphique
+abline(lm(Y ~ X), col='green')
+```
+
+***Modèle et hypothèses*** : Le modèle est sous la forme $Y_i$ =$\beta_0$ + $\beta_1$ $X_i$ + $\epsilon_i$ avec:
+
+-   $\beta_0$, $\beta_1$ les coefficients à estimer
+-   $Y_i$ le rd_budget_NSF
+-   $X_i$ le GDP
+-   $\beta_0$ est l'ordonnée à l'origine et représente la valeur de $Y_i$ quand $X_i$ vaut 0
+-   $\beta_1$ représente l'augmentation moyenne de $Y_i$ lorsque $x_i$ augmente de une unité
+-   $\epsilon_i$ est le terme d'erreur, de moyenne moyenne nulle et de variance constante
+
+***Estimation du modèle*** Nous avons utilisé la regréssion boostrap avec X aléatoire pour estimer nos coefficients.
+
+Etape 1: Estimons le modèle de regression linéaire à partir des données originales
+
+Les résultats du modèle estimé sont ci-dessous présentés. Au seuil de 5%, le gdp est hautement significatif (p_valeur \< 0000000). Le R2 ajusté montre que à 96,19% le rd_budget_NSF est expliqué par le gdp.
+
+```{r,warning=FALSE, message=FALSE, echo=FALSE}
+#Modèle sur les données originales
+modele_original <- lm(Y~X)
+summary(modele_original)
+```
+
+Etape 2: Nous effectuons la regression boostrap (avec X aléatoire) pour estimer la distribution de l’estimateur des coefficients $\beta_0$ et $\beta_1$ ci-dessus obtenus. Nous avons procédé à un tirage de 10 000 échantillons. Pour rappel , notre échantillon initial est de taille 42. Pour chacun des 10 000 échantillon, nous avons estimé de nouveaux modèles et obtenus des coefficients. A la suite, nous avons calculé l'écart-type des coefficients obtenus.
+
+```{r,warning=FALSE, message=FALSE}
+B = 10000 #nombre échantillon boostrap
+Z = cbind(X,Y) #échantillon boostrap
+n = 42 # taille échantillon 
+
+
+boutput2 = matrix(,B,2) #matrice des coefficients pour chaque bème 
+                        #échantillon des B echantillons
+
+for(b in 1:B){
+  ind = sample(1:n,n,T) #indice de taille n pour le tirage aléatoire des 
+                        #nouveaux échantillons  
+  out_b = lm(Z[ind,2]~Z[ind,1]) # realisation de la regression pour le 
+                                #beme échantillon 
+  
+  boutput2[b,] = out_b$coefficients #enregistrement des coefficients
+}
+apply(boutput2,2,sd) #calcul de L'ecart type des coefficients
+```
+
+On observe que l'écart type de $\beta_0$ est extrêmement élevé comparativement à l'écart type de $\beta_1$ qui est quasiment nul. Ces valeurs ne sont très différentes des valeurs obtenues par regression sur les données originales.
+
+Etape3 : Nous réalisons l'histogramme de leur distribution ci-dessous présenté. La distribution de de $\beta_0$ est relativement symétrique contrairement à la distribution de $\beta_1$ qui ne varie presque pas.
+
+```{r,warning=FALSE, message=FALSE, echo=FALSE}
+hist(boutput2, main="Histogramme de Beta1 (à gauche) et Beta0(à droite)") #histogramme des coefficiencts
+
+```
+
+***Méthode 2 : Regression linéaire locale de degré 1***
+
+***Raisons*** Lorsque nous analysons le graphique du rd_budget_NSF en fonction du gdp, globalement la tendance semble linéaire. Toutefois, il existe des zones oû la fonction croit et décroit, la droite de regression linéaire aura probablement des estimations plus biaisées dans ces zones. La regression linéaire locale aura l'avantage de s'ajuster plus adéquatement aux données dans ces situations.
+
+***Modèles et hypothèses*** : Le modèle est sous la forme $y_i$ =$m(x_i)$ + $\epsilon_i$ avec:
+
+-   $m(x)$ est la fonction de regréssion
+-   $Y_i$ le rd_budget_NSF
+-   $X_i$ le GDP
+-   $\epsilon_i$ le terme d'erreur
+-   $i$=1 ...42
+-   On suppose que (X,Y) possède une densité jointe.
+
+Le principe est que en chaque point $x_0$ on contruit une droite.
+
+***Estimation du modèle et interprétation des résultats***
+
+Nous avons estimé un modèle de regression locale pour prédire le rd_budget_NSF en fonction du gdp. Pour ce faire, nous avons utilisé la fonction *dpill* de la librairie *KernSmooth* pour estimer le paramètre de lissage optimal h par validation croisée (h_CV=1.141).
+
+```{r,warning=FALSE, message=FALSE}
+#install.packages('sm')
+library(sm)
+Y <- fed_NSF$rd_budget
+X <- fed_NSF$gdp
+
+#Determinons le paramètre optimal de lissage par validation croisée
+library(KernSmooth) #minimisation de l’AMISE pour noyau gaussien
+h_cv = dpill(X, Y)
+h_cv
+
+
+```
+
+Nous avons par la suite utilisé la librairie *Sm* pour estimer le modèle en spécifiant les hyperparamètres h=h_cv et poly.index=0 (pour regression locale). Le modèle est representé sur le graphique suivant.
+
+```{r,warning=FALSE, message=FALSE, echo=FALSE}
+modele <- sm.regression(X, Y, h=h_cv, poly.index=0, main="Regréssion locale : Dépenses en R&D par rapport au PIB", xlab="PIB", ylab="Dépenses en R&D (NSF)", col='blue')
+#poly.index= 1 pour la regression locale et 0 pour la regression de Nadaraya-Watson 
+#summary(modele)
+```
+
+Le chercheur pourra ainsi utilisé ce modèle pour effectuer les différentes prédictions.
+
+## Question 2: Un chercheur souhaite en savoir plus sur la répartition des "the Research and Development Dollars" de la NASA ?
+
+Utilisez une méthode mentionnée dans ce cours pour estimer sa fonction de densité et fournir votre interprétation des résultats.
+
+Voir tracer la fonction de repartition en fonction du temps. faire les graphiques pour apprecier evolution de la relation avec d'autres variables.
+
+***Réponse***
+
+***Fonction de densité avec le noyau gaussien*** Nous allons utiliser l'histogramme pour estimer sa fonction de densité. Nous avons procédé dans un premier temps à l'extraction de la variable concernée de la base globale. Cette variable compte 588 observations.
+
+```{r,warning=FALSE, message=FALSE, echo=FALSE}
+#Extraction de la variable du budget de recherche et developpement de la base globale
+rd <- fed$rd_budget
+head(rd, n=10)
+
+```
+
+Nous avons par la suite utilisé le noyau gaussien K et la règle de silverman pour calculer le paramètre de lissage h qui vaut 2 077 503 582. La fonction de densité est décroissante avec le budget. Le graphique est ci-dessous présenté.
+
+```{r,warning=FALSE, message=FALSE}
+n=length(rd) #taille echantillon
+x = rd #echantillon
+
+#  choix du parametre de lissage h par la règle de Silverman
+h = 0.9*min(sd(x), IQR(x)/1.35)*n^(-1/5) 
+
+K = function(x,a,h) dnorm(x,a,h)/n  #noyau Gaussien, renormalisé
+b <- seq(min(x), max(x), length.out = 100) 
+
+# Initialisation de la somme des noyaux
+total <- rep(0, length(b))
+
+# Calcul de la densité de noyau pour chaque point de la plage b
+for (i in 1:length(x)) {
+  total <- total + K(b, x[i], h) #total =densité
+}
+
+# Tracé de la densité de probabilité estimée
+plot(b, total, type = "l", main = "Fonction densité de probabilité de R & D",
+     xlab = "Budget R & D en dollars", ylab = "Densité de probabilité", col='blue', cex.main = 0.8)
+
+```
+
+***Fonction de repartion en fonction du temps***
+
+Pour représenter cette fonction, nous avons extrait les variables temps et rd_budget de la base sous forme de dataframe.
+
+```{r}
+#Extraction des variables de temps et de budget
+rd_temps <- as.data.frame(fed[,c('year', 'rd_budget')])
+rd_temps <- rd_temps[order(rd_temps$year), ]
+head(rd_temps, n=10)
+```
+
+Par la suite nous avons calculé le budget total sur l'ensemble des 588 observations ci-dessus obtenues. Nous avons par après calculé les budgets cumulés rapportés au budget total pour chaque année. La variable *cumul* portant cette information a ainsi été calculée.
+
+```{r}
+#Calcul des frequences cumulees par par année
+total_budget <- sum(rd_temps$rd_budget)
+
+rd_temps[1,'Cumul'] <-rd_temps[1,2] #cree cumul =frequences cumulees
+cumuler  <- rd_temps[1,'Cumul'] #initialise cumuler = cumul des frequences
+
+n <- nrow(rd_temps) #nombre de calcul a effectuer
+
+
+for (i in 2: n){
+  rd_temps[i,'Cumul'] <-rd_temps[i,'rd_budget'] + cumuler
+  cumuler <- rd_temps[i,'Cumul']
+}
+
+rd_temps$Cumul <- rd_temps$Cumul/total_budget 
+head( rd_temps, n=10)
+```
+
+Enfin, nous avons représenté par année la fonction de répartition demandée, c'est dire la variable *cumul* ci-dessous.
+
+```{r}
+
+plot(rd_temps$year, rd_temps$Cumul, type = "s", 
+     main = "Fonction de répartition empirique de 1976 
+     à 2017 du budget en R & D", 
+     xlab = "Temps", ylab = "Probabilité cumulative")
+```
+
+***Faire les graphiques pour apprécier évolution de la relation avec d'autres variables.***
+
+Nous avons extrait chacune des trois variables concernées *gdp, outlays et discretionary*
+
+```{r, echo=FALSE}
+rd <- fed$rd_budget
+outlays <- fed$total_outlays
+gdp <- fed$gdp
+discretionay <- fed$discretionary_outlays
+```
+
+-   rd vs outlays
+
+```{r, echo=FALSE}
+plot(outlays, rd, type = "b", pch = 16, col = "blue", xlab = "Total Outlays", 
+     ylab = "RD Budget", main = "RD Budget vs. outlays", cex.main = 0.8)
+```
+
+-   rd vs gdp
+
+```{r, echo=FALSE}
+
+plot(gdp, rd, type = "b", pch = 16, col = "red", xlab = "gdp", ylab = "RD Budget",
+     main = "RD Budget vs. gdp", cex.main = 0.8)
+```
+
+-   rd vs discretionary
+
+```{r, echo=FALSE}
+plot(discretionay, rd, type = "b", pch = 16, col = "green", xlab = "discretionary", 
+     ylab = "RD Budget", main = "RD Budget vs. discretionary", cex.main = 0.8)
+
+```
+
+## Question 3: Un chercheur souhaite évaluer si le gouvernement américain pense que les domaines de recherche de National Institute of Health sont plus importants que ceux de la National Science Foundation en termes d'allocation de financement.
+
+Choisissez deux méthodes de bootstrap pour construire des intervalles de confiance à 95 % pour un paramètre pertinent et donnez vos interprétations des résultats. (C'est à vous de décider quel est le paramètre pertinent et de justifier votre choix.)
+
+***Réponse***
+
+Pour répondre à cette question, nous allons utiliser comme indicateur la différence de budget moyen entre NSF et NIH. Mais avant nous allons extraire de la base de données les variables concernées, à savoir le budget de la NSF et le budget de la NIH. Les données des variables sont ci-dessous présentées au format large.
+
+```{r, warning=FALSE, message=FALSE, echo=FALSE}
+NSF_NIH <- subset(fed, subset= fed$department == 'NSF' | fed$department == 'NIH',
+                  select= c('department', 'year', 'rd_budget') ) 
+
+library(tidyverse)
+NSF_NIH_large <- pivot_wider(data = NSF_NIH,
+                         names_from= department,
+                         names_prefix='',
+                         values_from=rd_budget,
+                        )
+NSF_NIH_large
+```
+
+Pour répondre à la question posée, nous allons créer un indicateur noté $$ T = \frac{\bar{\text{NIH}} - \bar{\text{NSF}}}{\frac{s_D}{\sqrt{n}}}$$ et $$D = NIH -NSF$$ qui va réprésenter la différence de budget entre NSF et NIH. Appelons $d_i$ la différence de budget entre le NSF et le NIH pour l'observation/année i.
+
+En effectuant le t test, si cette moyenne est nulle nous pourrons conclure que le gouvernement américain n'alloue pas plus de ressources dans un département qu'un autre. Le choix de la ***différence*** est motivé par le fait que si en réalité le gouvernement alloue plus de ressources à un département qu'un autre, on devrait s'attendre à voir chacune des $d_i$ strictement positive ou strictement négative. Celà aura un effet direct sur le calcul de la statistique T du test d'égalité de moyenne. Les données avec la variable $d_i$ sont présentées dans le tableau ci-dessous.
+
+```{r}
+NSF_NIH_large$d <- NSF_NIH_large$NSF - NSF_NIH_large$NIH
+NSF_NIH_large
+#max(NSF_NIH_large$d)
+#min(NSF_NIH_large$d)
+```
+
+A première vue, la valeur maximale des observations de d est -5.653e+09 et la valeur minimale est -2.9981e+10 donc on pourrait déjà penser que le budget de NIH est supérieur à celui du NSF. Nous allons effectuer un t test d'hypothèse pour valider ou non ces premiers résultats. Notre hypothèse nulle est $H_0$ :$\mu_{NIH}$-$\mu_{NSF}$ = 0 contre $H_1$ :$\mu_{NIH}$-$\mu_{NSF}$\< 0. Il est important de spécifier que les données sont appariées.
+
+```{r}
+test_d <- t.test(NSF_NIH_large$NSF, NSF_NIH_large$NIH, alternative = "less", paired = TRUE)
+test_d 
+```
+
+Les résultats du test ci-dessous présenté avec une p-value = 7.105e-15 permettent de rejeter $H_0$ au seuil de 5%. A la question du chercheur, nous pouvons donc dire que le gouvernement américain alloue plus de ressources au département National Institute of Health comparés au National Science Foundation.
+
+Nous allons maintenant utiliser le boostrap t et la méthode percentile pour construire l'intervalle de confiance de notre estimateur.
+
+***Intervalle de confiance par boostrap t***
+
+Nous utilisons la fonction boott de la libraire boostrap pour construire l'intervalle de confiance de notre estimateur. Nous avons fixé 1000 échantillons boostrap dans l'implémentation. Compte tenu de l'échelle de mesure des observations, nous avons stabilisé la variance comme précisé dans le code ci-dessous.
+
+```{r}
+library(bootstrap)
+
+out = boott(NSF_NIH_large$d, mean, nboott=1000, perc = c(0.025, 0.975), VS = T) #IC de 95%
+
+plot(out$theta, out$g, las = 1, 
+     main = "Fonction stabilisatrice de la variance \n approximée par le bootstrap double", , cex.main = 0.8,
+     pch  = 16, type = "b", xlab = expression(alpha), ylab = expression(g(alpha)) )
+
+out$confpoints
+```
+
+Des résultats ci-dessus, l'intervalle de confiance de notre estimateur au seuil de 5% est (-19 705 044 378 ; -14 134 562 602).
+
+*Comme interprétation, les ressources allouées par le gouvernement américain au département NSF sont en moyenne inférieures à celles allouées au département NIH d'un montant compris entre 14.13 milliards et 19.71 milliards de dollards.*
+
+***Intervalle de confiance par méthode de percentile***
+
+```{r}
+#calcul des percentiles
+theta_etoile = bootstrap(NSF_NIH_large$d, 1000, mean)$theta 
+
+#Intervalle de confiance
+quantile(theta_etoile, c(0.025, 0.975)) #IC de 95%
+```
+
+Des résultats ci-dessus, l'intervalle de confiance de notre estimateur au seuil de 5% est (-19 843 052 976 ; -14 670 352 381).
+
+*Comme interprétation, les ressources allouées par le gouvernement américain au département NSF sont en moyenne inférieures à celles allouées au département NIH d'un montant compris entre 14.67 milliards et 19.84 milliards de dollards.*
+
+Les deux méthodes d'estimation des intervalles fournissent des résultats à peu près similaires.
+
+## Question 4: Similaire à la question 3, mais le chercheur s'intéresse à la comparaison par paire parmi "DOD", "NASA", "DOE", "NIH", "NSF", "USDA".
+
+Utilisez un test bootstrap et un test de permutation en ajustant pour les tests multiples pour le paramètre pertinent que vous avez choisi d'évaluer.
+
+***Réponse***
+
+Nous allons dans un premier procéder à l'extraction des variables concernées de la base de données globale. Les observations de chacune des variables sont indépendantes. Ces informations sont ci-dessous présentées.
+
+```{r}
+DOD <- subset(fed, subset=fed$department=='DOD', select=c('rd_budget'))
+NASA <- subset(fed, subset=fed$department=='NASA', select=c('rd_budget'))
+DOE <- subset(fed, subset=fed$department=='DOE', select=c('rd_budget'))
+NIH <- subset(fed, subset=fed$department=='NIH', select=c('rd_budget'))
+NSF <- subset(fed, subset=fed$department=='NSF', select=c('rd_budget'))
+USDA <- subset(fed, subset=fed$department=='USDA', select=c('rd_budget'))
+
+paires <- cbind(DOD, NASA, DOE, NIH, NSF, USDA)
+colnames(paires) <- c('DOD', 'NASA', 'DOE', 'NIH', 'NSF', 'USDA')
+head(paires, n=10)
+```
+
+Nous allons effectuer des tests de permutation pour moyennes appariées (Permutation test for a Paired t-test) pour chacune des paires de variables.
+
+L'indicateur choisit sera la moyenne pour chaque variable de 1976 à 1917.
+
+-   DOD vs NASA Les résultats du test d'égalité des moyennes ci-dessous montrent que au seuil de 5% la moyenne du budget de NASA est supérieure à celui du DOD.
+
+```{r}
+n=42
+  before_score <- DOD$rd_budget
+  after_score <- NASA$rd_budget
+
+  t.test(before_score, after_score, paired=T)
+```
+
+Le test de shapiro montre que la différence appariée de ces vaiables suit une loi normale.
+
+```{r}
+difference =  before_score - after_score
+  huffle1 <- difference * sample(c(-1,1), n, replace = T)
+  shapiro.test(difference)
+```
+
+La p-value associée au test de permutation ci-dessous, avec boostrap avec une p-value de 0 permet de rejeter l'hypothèse nulle selon laquelle les montants moyens de ressources allouées à ces deux départements sont égaux. ***conclusion : Le budget de la NASA est supérieur au budget du DOD***
+
+```{r}
+#Echantillon boostrap
+  B <- 10000
+  results <- vector('list',B)
+  for(i in 1:B){
+    results[[i]] <-  mean(difference * sample(c(-1,1), n, replace = T))
+  }
+  sum(unlist(results) > mean(difference)) / B  #p-value based on permutation test
+
+```
+
+Nous ne rentrerons pas par la suite dans les comparaisons deux à deux des paires. En effet, les résultats de la comparaison des deux premières variables ci-dessus nous confortent que ***nous sommes bien dans un contexte particulier*** dans lequel le gouvernement alloue plus de ressources à certains département que d'autres. Par conséquent, nous utiliserons le test de Tukey pour effectuer les tests multiples par paires. En effet, ce test a une meilleure puissance comparée aux tests de Benferroni et Holm.
+
+***Test multiple de Tuckey*** Nous allons continuer les analyses ici avec notre base de donnéés *paires* créée plus haut et ci-dessous présentée une fois.
+
+```{r}
+head(paires, n=10) # paires a 42 observations
+```
+
+Nous avons effectué un test mutiple de Tukey pour comparer les moyennes deux à deux par département. Les résultats sont présentés ci-dessous.
+
+```{r}
+
+budget <- as.vector(as.matrix(paires))
+departments <- rep(c("DOD", "NASA", "DOE", "NIH", "NSF", "USDA"), rep(42, 6))
+a1 <- aov(budget ~ departments)
+TukeyHSD(x = a1)
+
+```
+
+On peut conclure que au seuil de 5%, il n y a pas une différence significative de budget entre *USDA et NSF* d'une part et entre *NASA et DOE* d'autre part (p-valeurs supérieures à 5%).
+
+Par ailleurs on a :
+
+-   DOE inférieur à DOD;
+
+-   NAZA inférieur à DOD;
+
+-   NIH inférieur à DOD;
+
+-   NSF inférieur à DOD;
+
+-   DOE inférieur à NIH;
+
+-   NSF inférieur à DOE;
+
+-   USDA inférieur à DOE;
+
+-   NASA inférieur à NIH;
+
+-   NASA inférieur à USDA;
+
+-   NSF inférieur à NIH.
+
+```{r}
+plot(TukeyHSD(x = a1))
+```
+
+## Question 5: Réalisez des études de simulation pour évaluer les méthodes que vous sélectionnez pour la question 3.
+
+Leur erreur de type I (alpha) est-elle bien contrôlée ? Vous devez décider quelle est la distribution de vos données sous hypothèse nulle. Vous pouvez également modifier le nombre de tailles d'échantillon pour démontrer ses performances.
+
+***Réponse***
+
+Pour rappel, à la question 3, nous avons utilisé une statistique $$ T = \frac{\bar{\text{NIH}} - \bar{\text{NSF}}}{\frac{s_D}{\sqrt{n}}}$$ la moyenne sur la différence de budget entre NSF et NIH. Nous allons évaluer la performance de cette méthode.
+
+Nous savons que cette statistique suit une loi de student à n-1=42-1=41 dégrés de liberté.
+
+Sous Ho, notre échantillon de données simulées va suivre une loi de student. Nous allons générer un échantillon de taille 42 et effectuer un t test (Moyenne égale à 0 sous Ho) pour apprécier la performance de la méthode.
+
+*Une autre approche peut être de générer deux échantillons distincts appariés suivant des lois normales sous H0 et leur appliquer le test de student en comparant leurs moyennes*
+
+*Simulation des données sous Ho*
+
+Les 10 premières observations du jeu de données simulées sont ci-dessous présentées.
+
+```{r}
+set.seed(1000)
+donnees_simulees<- rt(n = 42, df = 41)
+head(donnees_simulees, n=10)
+
+```
+
+*Vérifier distribution des seuils observées sous l'hypothèse nulle est une loi uniforme continue sur \[0, 1\]*
+
+A l'aide du boostrap, nous avons sélectionné B=10 000 échantillons de notre jeu de données simulées de taille 42 et calculer les p-valeurs sur un test d'égalité de la moyenne (t test). L'hypothèse nulle est la moyenne des observations du jeu de données simulées est égale à 0 avec une hypothèse alternative bilatérale.
+
+```{r}
+#on génère B échantillons boostrap sous l'hypothèse nulle
+ n=42
+ B=10000
+ 
+ echantillons_bootstrap <- list()
+ 
+ for (i in 1:B) {
+  echantillon_bootstrap <- sample(donnees_simulees, replace = TRUE)
+  echantillons_bootstrap[[i]] <- echantillon_bootstrap
+  }
+
+ #echantillons_bootstrap 
+
+ #   on calcul pb le seuil observé pour chaque échantillon.
+
+  p_valeurs <- rep(-999,B) #tableau des p-valeurs
+ 
+  for(b in 1:B){
+  letest <- t.test(echantillons_bootstrap[[b]])
+  p_valeurs[b] <- letest$p.value
+  }
+```
+
+Les 10 premières valeurs des p-valeurs obtenues sont ci-dessous présentées.
+
+```{r}
+head(p_valeurs, n=10)
+```
+
+Le test de Kolmogorov-Smirnov dont les résulats sont ci-dessous présentés avec une p-valeur superieure à 5% ne rejette pas l'hypothèse nulle selon laquelle, les p-valeurs suivent une loi uniforme sur \[0, 1\].
+
+```{r}
+# test formel comme celui de Kolmogorov-Smirnov
+
+a <- ks.test(p_valeurs,"punif")
+a
+```
+
+Ces résultats sont aussi confirmés graphiquement par le qqplot sur les p-valeurs.
+
+```{r}
+#On verifie que l'echantillon des p-values suit une loi uniforme par qqplot
+
+library(gap)
+qqunif(p_valeurs)
+```
+
+La méthode semble donc être valide pour comparer les moyennes. Nous allons évaluer sa puissance.
+
+***Contrôle du niveau alpha***
+
+Nous avons calculé la puissance empirique pour différentes valeurs de alpha comprises entre 0 et 0.2 et comme résultats, nous observons que la puissance empirique augmente linéairement avec alpha dans le cas du test de student.
+
+*Contrairement aux recommandations théoriques qui stipulent que l'erreur de type I et la puissance évoluent en sens opposés, nous observons que dans le cadre du test d'égalité de la moyenne de student, l'erreur I de type et la puissance peuvent évoluer dans le même sens sous certaines conditions*.
+
+```{r}
+n=42
+
+# Fonction simuler la puissance 
+puissance_test <- function(alpha) {
+  
+  rejets <- replicate(B, {
+    # Générer boostrap de echantillon student
+    donnees <- sample(donnees_simulees, size=n, TRUE)
+    
+    # Effectuer un test t
+    letest <- t.test(donnees)
+     
+    # Retourner TRUE si l'hypothèse nulle est rejetée, FALSE sinon
+    return(letest$p.value < alpha)
+   })
+  
+  # Calculer la puissance empirique (proportion de rejets de l'hypothèse nulle)
+  puissance <- mean(rejets)
+  return(puissance)
+}
+
+# Ensemble des valeurs pour alpha
+alphas <- seq(from = 0.01, to = 0.20, by = 0.01)
+
+# Puissance pour chaque valeur d'alpha
+puissances <- sapply(alphas, puissance_test)
+
+# Tracer la relation entre alpha et la puissance
+plot(alphas, puissances, type = "b", xlab = "Alpha", ylab = "Puissance", main = "Puissance du test t en fonction de alpha", cex.main = 0.8)
+
+```
+
+***Contrôle de la taille de l'échantillon***
+
+Nous avons fixé l'erreur de type I (alpha) à 0.05 et fait varier la taille de l'échantillon. Les résultats obtenus sont ci-dessous présentés. On observe globalement une hausse de la puissance avec la taille de l'échantillon.
+
+```{r}
+alpha = 0.05
+
+# Fonction simuler la puissance 
+puissance_test <- function(val_n) {
+  rejets <- replicate(B, {
+    # Générer boostrap de echantillon student
+    donnees <- sample(donnees_simulees, size = val_n, TRUE)
+    
+    # Effectuer un test t
+    letest <- t.test(donnees)
+     
+    # Retourner TRUE si l'hypothèse nulle est rejetée, FALSE sinon
+    return(letest$p.value < alpha)
+   })
+  
+  # Calculer la puissance empirique (proportion de rejets de l'hypothèse nulle)
+  puissance <- mean(rejets)
+  return(puissance)
+}
+
+# Ensemble des valeurs pour alpha
+valeurs_n <- c(42, 75, 100, 200,  300, 500,  700,  900)
+
+# Puissance pour chaque valeur d'alpha
+puissances <- sapply(valeurs_n, puissance_test)
+
+# Tracer la relation entre alpha et la puissance
+plot(valeurs_n, puissances, type = "b", xlab = "Taille echantillon (n)", ylab = "Puissance", main = "Puissance du test t en fonction de la taille échantillon", cex.main = 0.8)
+
+```
+
+## Question 6: Réalisez une étude de simulation pour évaluer la puissance et l'erreur de type I pour le test de permutation afin de comparer deux moyennes de population. Vous devez décider quelle est la distribution de vos données sous des hypothèses nulles et alternatives.
+
+Vous pouvez également modifier le nombre de tailles d'échantillon pour démontrer ses performances.
+
+***Réponse***
+
+Sous Ho, les données suivent une loi normale. On va tester l'hypothèse nulle les deux moyennes sont égales contre l'hypothèse alternative les moyennes sont différentes.
+
+***Vérifions que les p-valeurs suivent une loi normale***
+
+Nous avons procédé au calcul des p-values pour vérifier leur distribution sous Ho. Les valeurs des 10 premières p-valeurs obtenues sont ci-dessous présentées.
+
+```{r}
+#Fonction generatrice des donnees
+Gen_Data_exp = function(n1, n2){
+    X = rnorm(n1)
+    Y = rnorm(n2)
+    z = c(X, Y)
+    return(z)
+  }
+
+#Fonction de calcul des p-valeurs de test de permutation
+  pval_permutation_meandiff = function(z, B, n1, n2){
+    diffm = mean(z[1:n1]) - mean(z[(n1+1):(n1+n2)])
+  
+    results<-vector('list',B)
+    for(i in 1:B){
+      x <- split(sample(z), rep(1:2, c(n1,n2)))
+      results[[i]]<-mean(x[[1]]) - mean(x[[2]])
+    }
+    return(2 * (min(c(sum(unlist(results) > diffm)/B),sum(unlist(results) < diffm) /B)))
+  }
+  
+#Assignations des valeurs
+
+ B=1000
+ 
+#simulations
+nsim = 1000
+  pval_vec = c()
+  for(sim in 1:nsim){
+    Data = Gen_Data_exp(n1=15, n2=20)
+    pval_vec[sim] = pval_permutation_meandiff(Data,B=B,n1=15,n2=20)
+  }
+
+    #alpha = 0.05
+  #mean(pval_vec<=alpha)  
+  
+head(pval_vec, n=10)
+```
+
+Le test de Kolmogorov-Smirnov dont les résulats sont ci-dessous présentés. Avec une p-valeur supérieure à 5% ne rejette pas l'hypothèse nulle selon laquelle, les p-valeurs suivent une loi uniforme sur \[0, 1\].
+
+```{r, warning=FALSE}
+b <- ks.test(pval_vec,"punif")
+b$p.value
+```
+
+Ce résultat est aussi conforté par le qqplot ci-dessous.
+
+```{r, warning=FALSE, message=FALSE}
+library(gap)
+qqunif(pval_vec)
+```
+
+***Puissance du test en fonction de l'erreur de type I***
+
+La fonction de calcul de la puissance en fonction en fonction de alpha a été créée. Compte tenu du long délai d'exécution du programme, nous avons considéré le nombre d'échantillons boostrap B=100. Le graphique ci-dessous montre que la variation de la puissance en fonction de l'erreur de type I.
+
+```{r}
+B=100
+# Fonction simuler la puissance 
+puissance_test <- function(alpha) {
+  n1 <- 20
+  n2 <- 15
+  rejets <- replicate(B, {
+    
+            #Fonction generatrice des donnees
+        Gen_Data_exp = function(n1, n2){
+            X = rnorm(n1)
+            Y = rnorm(n2)
+            z = c(X, Y)
+            return(z)
+          }
+        
+        #Fonction de calcul des p-valeurs de test de permutation
+          pval_permutation_meandiff = function(z, B, n1, n2){
+            diffm = mean(z[1:n1]) - mean(z[(n1+1):(n1+n2)])
+          
+            results<-vector('list',B)
+            for(i in 1:B){
+              x <- split(sample(z), rep(1:2, c(n1,n2)))
+              results[[i]]<-mean(x[[1]]) - mean(x[[2]])
+            }
+            return(2 * (min(c(sum(unlist(results) > diffm)/B),sum(unlist(results) < diffm) /B)))
+          }
+    
+   #simulations
+  nsim = 100
+  pval_vec = c()
+  for(sim in 1:nsim){
+    Data = Gen_Data_exp(n1=n1, n2=n2)
+    pval_vec[sim] = pval_permutation_meandiff(Data,B=B,n1=n1,n2=n2)
+  }
+    
+
+    # Retourner TRUE si l'hypothèse nulle est rejetée, FALSE sinon
+    return(pval_vec < alpha)
+   })
+  
+  # Calculer la puissance empirique (proportion de rejets de l'hypothèse nulle)
+  puissance <- mean(rejets)
+  return(puissance)
+}
+
+# Ensemble des valeurs pour alpha
+alphas <- c(0.01, 0.05, 0.1, 0.2)
+
+# Puissance pour chaque valeur d'alpha
+puissances <- sapply(alphas, puissance_test)
+
+# Tracer la relation entre alpha et la puissance
+plot(alphas, puissances, type = "b", xlab = "Alpha", ylab = "Puissance", main = "Puissance du test de permutation en fonction de alpha", cex.main = 0.8)
+
+```
+
+***Puissance du test en fonction de la taille des echantillons***
+
+Le graphique de l'évolution de la puissance du test de permutation en fonction de la la taille de l'échantillon en ci-dessous présentée.
+
+```{r}
+
+B=100
+# Fonction simuler la puissance 
+puissance_test <- function(val_n1n2) {
+  #Definir taille des echantillons.
+  n1 <- val_n1n2 %/% 2
+  n2 <- val_n1n2 %/% 2
+  rejets <- replicate(B, {
+    
+            #Fonction generatrice des donnees
+        Gen_Data_exp = function(n1, n2){
+            X = rnorm(n1)
+            Y = rnorm(n2)
+            z = c(X, Y)
+            return(z)
+          }
+        
+        #Fonction de calcul des p-valeurs de test de permutation
+          pval_permutation_meandiff = function(z, B, n1, n2){
+            diffm = mean(z[1:n1]) - mean(z[(n1+1):(n1+n2)])
+          
+            results<-vector('list',B)
+            for(i in 1:B){
+              x <- split(sample(z), rep(1:2, c(n1,n2)))
+              results[[i]]<-mean(x[[1]]) - mean(x[[2]])
+            }
+            return(2 * (min(c(sum(unlist(results) > diffm)/B),sum(unlist(results) < diffm) /B)))
+          }
+    
+   #simulations
+  nsim = 100
+  pval_vec = c()
+  for(sim in 1:nsim){
+    Data = Gen_Data_exp(n1=n1, n2=n2)
+    pval_vec[sim] = pval_permutation_meandiff(Data,B=B,n1=n1,n2=n2)
+  }
+    
+
+    # Retourner TRUE si l'hypothèse nulle est rejetée, FALSE sinon
+    return(pval_vec < alpha)
+   })
+  
+  # Calculer la puissance empirique (proportion de rejets de l'hypothèse nulle)
+  puissance <- mean(rejets)
+  return(puissance)
+}
+
+# Ensemble des valeurs de n1, n2
+valeurs_n1n2 <- c(42, 100, 200,  300, 500,  600)
+
+# Puissance pour chaque valeur d'alpha
+puissances <- sapply(valeurs_n1n2, puissance_test)
+
+# Tracer la relation entre alpha et la puissance
+plot(valeurs_n1n2, puissances, type = "b", xlab = "n1 + n2", ylab = "Puissance", main = "Puissance du test de permutation en fonction de la taille échantillon",  cex.main = 0.8)
+
+```
